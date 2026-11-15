@@ -11,6 +11,8 @@
 #include "desktop_assets_widget.h"
 #include "desktop_ai_widget.h"
 #include "desktop_wallet_widget.h"
+#include "tru_proof.h"
+#include "tru_archive_panel.h"
 #include "tru_axon_portal_widget.h"
 #include "tru_network_params.h"
 #include <QComboBox>
@@ -1093,6 +1095,8 @@ DesktopPanel::DesktopPanel(QWidget* parent) : QWidget(parent), rpc_(this) {
         }, pages_);
     pages_->addTab(desktopScrollablePage(guide), "Toolbox Guide");
     pages_->setTabToolTip(pages_->count()-1, "Offline tutorials and optional AI help. No automatic transactions.");
+    pages_->addTab(desktopScrollablePage(new tru_proof::Panel(&rpc_, walletPage_, pages_)), "TRU PROOF");
+    pages_->addTab(desktopScrollablePage(new tru_archive::Panel(&rpc_, walletPage_, pages_)), "Archive & Retrieve");
     root->removeWidget(pages_);
     root->addWidget(new tru_toolbox_091::Shell(pages_, this), 1);
 

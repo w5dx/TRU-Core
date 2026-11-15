@@ -1,6 +1,9 @@
 #pragma once
 // TRU_TOOLBOX_091_01 — presentation only. No RPC, key access or amount math.
 #include "tru_toolbox_091_art.h"
+#if __has_include("tru_desktop_version.h")
+#include "tru_desktop_version.h"
+#endif
 #include <QPainter>
 // TRU_TOOLBOX_091_01 — presentation only. No RPC, key access or amount math.
 #include <QComboBox>
@@ -64,7 +67,13 @@ inline QLabel* bronzeLogo() {
     logo->setToolTip("TRU Application Toolbox");
     return logo;
 }
-inline constexpr const char* releaseVersion = "0.09.1";
+#if defined(TRU_BUILD_CORE_VERSION)
+inline constexpr const char* releaseVersion = TRU_BUILD_CORE_VERSION;
+#elif defined(TRU_DESKTOP_BUILD_VERSION)
+inline constexpr const char* releaseVersion = TRU_DESKTOP_BUILD_VERSION;
+#else
+inline constexpr const char* releaseVersion = "unversioned";
+#endif
 inline QString theme(bool light) {
     QString s = R"TB091(
         QLabel { background:transparent; }

@@ -1,0 +1,35 @@
+{
+  "patch": "TRU_PROOF_LIMITS_03_CORE",
+  "root": "/home/gw878/TRU-Core",
+  "state": "applied",
+  "files": [
+    {
+      "path": "src/tru_archive_codec.h",
+      "existed": true,
+      "before_sha256": "e2e587575af715c6ca77fdc0bf7dec1a65a5a35e1e9490c2c36ff4e66b267ce6",
+      "after_sha256": "2d4c5f7aa447e63b8549fdb178e6132e5e1f7eb82e043f72056c597b82f7d7a3",
+      "mode": 420
+    },
+    {
+      "path": "src/tru_archive_panel.h",
+      "existed": true,
+      "before_sha256": "dbf48e4c7bbefcc29b5ede07f4d684bece11b60421b3f553c29e541d158c3075",
+      "after_sha256": "5c952b89052b294b7c6e6afd9ce3e02e45749368881aecf1858abf429926d4ef",
+      "mode": 420
+    },
+    {
+      "path": "src/tru_toolbox_guide_catalog.h",
+      "existed": true,
+      "before_sha256": "422da1938bf7244bd2db82af65998148affa1efa422b848fb9b35f9b3ee03891",
+      "after_sha256": "6ad501ff58f509fd47f367a5913efb2a90642e62b7a1566b23353110c7faaad6",
+      "mode": 420
+    },
+    {
+      "path": "TRU_ARCHIVE_README.md",
+      "existed": true,
+      "before_sha256": "bcc272da265b9780830a8db4f70c0b473cd5bffadac11fb9ca20997416ed44a0",
+      "after_sha256": "5fd6b0c289b0ef7141ef2023b98901882c3c26be99f1b667a568f2e5f305704e",
+      "mode": 420
+    }
+  ]
+}
