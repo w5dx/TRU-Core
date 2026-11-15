@@ -107,3 +107,8 @@ build-desktop-mac01-qt6-test/
 
 # TRU Toolbox local patch backups
 .tru-toolbox-*-backups/
+
+# TRU PROOF / ARCHIVE — Local patch backups
+.tru-proof-01-core-backups/
+.tru-proof-archive-02-core-backups/
+.tru-proof-limits-03-core-backups/
