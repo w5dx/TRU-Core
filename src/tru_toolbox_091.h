@@ -307,6 +307,12 @@ inline void installOverview(QWidget* overview, QTabWidget* pages, QWidget* walle
         if (auto* sections = creator->findChild<QTabWidget*>("toolboxCreatorSections")) sections->setCurrentIndex(1);
     });
     // TRU_PAY_093_01: open the native launcher page (no wallet keys or RPC).
+    // TRU_TICKETS_093_01: no wallet or RPC operations.
+    add("TRU TICKETS", "Open the digital admission and ticket validation application.", [pages] {
+        for (int i=0; i<pages->count(); ++i) {
+            if (pages->tabText(i)=="TRU TICKETS") { pages->setCurrentIndex(i); break; }
+        }
+    });
     add("TRU PAY", "Create and share noncustodial merchant payment requests.", [pages] {
         for (int i = 0; i < pages->count(); ++i) {
             if (pages->tabText(i) == "TRU PAY") { pages->setCurrentIndex(i); break; }

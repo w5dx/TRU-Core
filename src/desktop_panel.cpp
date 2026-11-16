@@ -14,6 +14,7 @@
 #include "tru_proof.h"
 #include "tru_archive_panel.h"
 #include "tru_pay_panel.h"
+#include "tru_tickets_panel.h"
 #include "tru_axon_portal_widget.h"
 #include "tru_network_params.h"
 #include <QComboBox>
@@ -1100,6 +1101,8 @@ DesktopPanel::DesktopPanel(QWidget* parent) : QWidget(parent), rpc_(this) {
     pages_->addTab(desktopScrollablePage(new tru_archive::Panel(&rpc_, walletPage_, pages_)), "Archive & Retrieve");
     // TRU_PAY_093_01: public merchant payment-request launcher; no wallet mutation.
     pages_->addTab(desktopScrollablePage(new tru_pay_093::Panel(pages_)), "TRU PAY");
+    // TRU_TICKETS_093_01: standalone admission application launcher.
+    pages_->addTab(desktopScrollablePage(new tru_tickets_093::Panel(pages_)), "TRU TICKETS");
     root->removeWidget(pages_);
     root->addWidget(new tru_toolbox_091::Shell(pages_, this), 1);
 
