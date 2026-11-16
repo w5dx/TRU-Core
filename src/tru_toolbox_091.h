@@ -306,6 +306,12 @@ inline void installOverview(QWidget* overview, QTabWidget* pages, QWidget* walle
         openPage(pages, creator);
         if (auto* sections = creator->findChild<QTabWidget*>("toolboxCreatorSections")) sections->setCurrentIndex(1);
     });
+    // TRU_PAY_093_01: open the native launcher page (no wallet keys or RPC).
+    add("TRU PAY", "Create and share noncustodial merchant payment requests.", [pages] {
+        for (int i = 0; i < pages->count(); ++i) {
+            if (pages->tabText(i) == "TRU PAY") { pages->setCurrentIndex(i); break; }
+        }
+    });
     add("Marketplace", "Pair your wallet through the existing approval flow.", [pages, wallet] {
         openPage(pages, wallet, wallet->findChild<QPushButton*>("toolboxMarketConnect"));
     });
