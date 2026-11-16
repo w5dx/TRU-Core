@@ -1,395 +1,335 @@
 # TRU TICKETS
 
-**Event tickets, QR-based admission, and one-time check-in for the TRU ecosystem**
+**Digital event tickets, QR admission, verified TRU payment orders and optional TRU-native asset issuance**
 
-[Open TRU TICKETS](https://tokenizedrealutility.com/tickets/) · [TRU Core](https://github.com/TokenizedRealUtility/TRU-Core) · [TRU PAY](https://tokenizedrealutility.com/pay/) · [TRU Explorer](https://tokenizedrealutility.com/explorer.html)
+[Launch TRU TICKETS](https://tokenizedrealutility.com/tickets/) · [TRU PAY](https://tokenizedrealutility.com/pay/) · [TRU Explorer](https://tokenizedrealutility.com/explorer.html) · [TRU Core](https://github.com/TokenizedRealUtility/TRU-Core)
 
-> **Release:** v0.09.3 — FINAL 03 website/backend package + TEST FIX 04.  
-> **Current deployment state:** Website assets installed; local backend and installer tests passed. **The live admission service is not yet active** in the latest deployment logs. Native NFT/SFT minting and real-chain automatic payment verification are not yet enabled.
+> **Version:** TRU ecosystem v0.09.3 · TRU TICKETS Live Integration 05  
+> **Deployment evidence as of November 15, 2026 (America/Chicago):** Admission and read-only chain-adapter services are running on `gw878`. Local and public admission health endpoints return the correct JSON. A local smoke test proved that the first QR admission succeeds (HTTP 200) and a repeated admission fails (HTTP 409). **A successful real TRU payment verification and an actual confirmed NFT/SFT issuance have not yet been demonstrated.**
 
-## What is TRU TICKETS?
+## Overview
 
-TRU TICKETS is a web-based ticket issuance and gate admission application integrated with the TRU Toolbox ecosystem. An event organizer creates an event, issues digital tickets, and distributes unique QR links. At the venue, an authorized gate operator scans or enters a ticket and performs a **server-verified, single-use redemption**.
+TRU TICKETS is a self-hosted event-ticketing and admission system for the [Tokenized Real Utility (TRU)](https://tokenizedrealutility.com/) ecosystem. Organizers create events and issue unique digital admission credentials. Guests display QR tickets on their phones. Authorized gate operators validate and redeem each ticket once using a central admission database.
 
-The current release is an **issuer-managed admission system**, backed by FastAPI and SQLite. Ticket signatures protect against forged ticket links; an atomic database update prevents a second successful redemption. This is **not** a fully blockchain-native NFT ticketing system. The optional payment-order workflow is intentionally disabled from reconciling payments until a trusted chain adapter is deployed and validated.
+TRU TICKETS also provides an optional *noncustodial* TRU payment-order workflow: the venue identifies its own receiving address, the customer pays from a separate TRU wallet/Toolbox, and an isolated adapter checks the transaction against the active blockchain before the organizer fulfills the order.
 
-### Current capabilities
+Native TRU NFT/SFT issuance is available through a **separate, operator-approved CLI procedure**, subject to real-chain verification. It is not an automatic buyer-delivery or token-gated admission system.
 
-| Capability | Current implementation |
+### Live capability matrix
+
+| Capability | Implementation / verification status |
 | --- | --- |
-| Event creation | Organizer-authenticated; title, venue, date/time and ticket capacity |
-| Digital ticket issuance | Unique signed bearer credentials; 1–25 per issuance request |
-| Ticket links / QR | Shareable links, QR display, JSON ticket export |
-| Public ticket validation | Server signature and issuer-database status check |
-| Gate admission | Separate gate key; transactional one-time redemption |
-| Capacity management | Prevents issuing more tickets than the event capacity |
-| PWA | Installable mobile/desktop experience with offline static shell |
-| Visual design | Gold-and-black theme, upgraded icons, favicons and sharing graphic |
-| Payment orders | Organizer-controlled TRU amount/address orders; fulfillment after verified reconciliation |
-| Blockchain payment reconciliation | **Not active** without a separately validated localhost adapter |
-| NFT/SFT ticket minting | **Not implemented**; manual *unverified* evidence records only |
-| On-chain redemption | **Not implemented** |
+| Public website and mobile PWA | Deployed at `/tickets/`; HTTPS |
+| Organizer event management | FastAPI/SQLite backend, admin-key protected |
+| Signed, shareable QR ticket credentials | Implemented |
+| Gate check-in and single-use redemption | Implemented; first redemption HTTP 200, second HTTP 409 in local smoke test |
+| Local admission API | **Verified live** at `127.0.0.1:8795` |
+| Public admission API through Cloudflare and Apache | **Verified live** JSON at `/tickets/api/health` |
+| Local TRU transaction adapter | **Running and responding to `/health`** at `127.0.0.1:8796` |
+| Payment adapter configured | Yes, per public feature status; successful real transaction lookup **not yet confirmed** |
+| Paid-order reconciliation | Implemented; real-chain end-to-end acceptance test still required |
+| NFT/SFT issuance | Operator-only CLI implemented; successful live mint **not yet confirmed** |
+| Ownership-dependent admission | **Not supported**; tickets are issuer-database credentials |
+| Blockchain-recorded redemption | **Not supported** |
+| TRU Desktop Toolbox | **Launcher source installed** in `NEW_TRU` and `TRU-Core`; visual presence requires the GUI binary to be built/run |
 
-## 1. Start using TRU TICKETS
+## How to use it
 
-Visit **https://tokenizedrealutility.com/tickets/**. The static site may load before the admission server is activated. **Before conducting an event, check that the live API health endpoint returns JSON**; a `200 OK` containing the TRU homepage HTML is not a working admission API.
+### Organizers: create an event and issue complimentary tickets
 
-### For event organizers
+1. Open **[TRU TICKETS](https://tokenizedrealutility.com/tickets/)** and select the organizer area.
+2. Obtain your organizer/admin key from the deployment operator; never publish or share it with attendees.
+3. Enter the event name, venue, starting date/time and maximum ticket capacity. Create the event.
+4. Keep the returned event ID. Issue admission credentials in batches of **1–25 tickets per request**.
+5. Export the ticket links/QR codes and send each one **privately** to its intended holder.
+6. Before doors open, test a designated admission credential and review the event summary.
 
-1. Open **Organizer Studio** and enter the organizer/admin key. This is a privileged secret supplied by the server operator, not a public login.
-2. Enter the **event title**, **venue**, **start time**, and **capacity**, then create the event.
-3. Copy the resulting **event ID**.
-4. For complimentary admission, issue between **1 and 25 tickets per request**. Each ticket gets its own unique signed credential.
-5. Export the resulting ticket data if necessary, and deliver each ticket link **privately** to the intended guest. Anyone holding a bearer link may present it for entry.
-6. Before the event, verify the tickets and test the gate check-in procedure with designated test credentials.
-7. Review attendance and remaining capacity using the organizer event summary.
+A QR link is a **bearer credential**: possession may be sufficient to present the ticket. It is **not** a government identity document or evidence that the presenting person holds a particular NFT.
 
-**Important:** Do not post bearer ticket URLs publicly or store ticket exports in a public Git repository. A ticket link is a transferable bearer credential, not proof of a specific guest's identity.
+### Attendees: present a ticket
 
-### For attendees
+1. Receive the digital admission ticket from the organizer.
+2. Open its link in a browser or installed PWA and show the QR credential at entry.
+3. Gate staff must receive a fresh successful authorization from the backend; merely displaying a QR code is not proof of admission.
+4. Once redeemed, the ticket cannot be admitted again using the same credential.
 
-1. Open the ticket URL you received from the organizer on your phone.
-2. Keep the ticket credential private until admission.
-3. Present the QR code to gate staff. A gate operator must complete the server-side redemption; displaying a QR code does not itself guarantee admission.
-4. The first authorized redemption changes the ticket status to **redeemed**. Further redemption attempts are denied.
+**Keep ticket URLs private.** Avoid publicly posting, uploading or committing them to repositories.
 
-### For gate staff
+### Gate operators: redeem tickets
 
-1. Open the **Gate Admission** section of TRU TICKETS.
-2. Enter the separately issued **gate key**. Do not use the organizer/admin key.
-3. Scan a QR code with a supported mobile browser or paste the ticket link/token.
-4. Check the selected ticket and choose **Redeem**.
-5. Admit only when the service reports **ADMISSION APPROVED**. A second attempt returns an **already redeemed** rejection (HTTP 409).
-6. If network access or the admission API is down, do **not** treat a cached page, screenshot, or previously valid ticket as a fresh redemption. Use the venue's documented offline contingency process.
+1. Open the Gate Admission interface using a network-connected device.
+2. Use the **separate gate key**, not the organizer key.
+3. Scan the QR code where browser camera scanning is supported, or manually enter the supplied token.
+4. Confirm the selected ticket and perform the server-side redeem operation.
+5. Admit only on an explicit successful response; repeat redemption returns HTTP **409**.
 
-Browser camera scanning requires HTTPS, camera permission, and browser support for the `BarcodeDetector` API. Manual token entry is available when camera detection is unsupported.
+Camera scanning depends on the device/browser, HTTPS, permission and `BarcodeDetector` support. A manual input path remains available. Offline PWA caching **does not** provide offline redemption or verification. If the API is unavailable, follow the venue's independent contingency policy rather than assuming a cached credential is valid.
 
-## 2. Mobile app / PWA
+### Organizers: create a TRU payment order
 
-TRU TICKETS is a progressive web app installed from the website; it is not a separate App Store application.
+1. Create an event.
+2. Create an order using the event ID, a **venue-controlled TRU mainnet address**, and an exact **integer amount in atoms** (100,000,000 atoms = 1 TRU).
+3. Give the customer the receiving address and payment request. They send TRU directly from their own wallet or Toolbox; the ticketing server does **not** custody funds.
+4. Obtain the transaction ID and reconcile the order. The server requests evidence from the **local read-only chain adapter**.
+5. When the transaction is confirmed on the active chain, the required address/output and atom amount match, and the transaction has **at least two confirmations**, the order may be marked paid.
+6. The server **rechecks** the payment before fulfillment. The organizer then receives a one-time ticket bearer credential to deliver privately.
 
-- **iPhone/iPad:** Open `/tickets/` in Safari → Share → **Add to Home Screen** (use the web-app option when shown).
-- **Android:** Open `/tickets/` in Chrome → menu → **Install app** or **Add to Home screen**.
-- **Desktop:** Use the install option in a supported browser, if presented.
+A payment request is **not** proof of settlement. The adapter fails closed on missing evidence, mismatches, token-bearing payments, coinbase transactions and insufficient confirmations. A transaction ID can be assigned to **only one** order. Independent financial reconciliation, refunds and long-term reorganization handling remain operator responsibilities.
 
-The PWA can cache its **static interface**. Creating events, verifying live ticket status, reconciling payments, and redeeming admission **require the live backend**. Never claim an offline cache confirms admission or payment settlement.
+### Native NFT/SFT issuance (optional)
 
-The TRU Desktop Toolbox includes a launcher for the Tickets web application. Launcher source changes require rebuilding the graphical Toolbox binary; CLI-only builds do not demonstrate that the GUI was rebuilt.
+Native token minting uses `mint_ticket.py` as a **local, explicitly approved mainnet operator action**, rather than a publicly accessible website button. It reserves a ticket, issues a native NFT or SFT through the Core `issuetoken` RPC after operator approval, and records an issuance reference that must subsequently be checked against Core.
 
-## 3. System architecture
+**Not automatic:** An issued asset remains under the minting wallet's control until separately transferred. The site does not automatically deliver tokens to customers, verify the current owner at the door, or redeem assets on-chain. The existing QR admission database is still authoritative. Test with an intentionally expendable example only after reviewing the installed Core RPC behavior and wallet funding/signing permissions.
 
-```text
-Guest phone / Gate phone / Organizer browser
-                  |
-         HTTPS /tickets/  [PWA static site]
-                  |
-       HTTPS /tickets/api/*  [Apache reverse proxy]
-                  |
-          127.0.0.1:8795  [FastAPI / Uvicorn]
-                  |
-       /var/lib/tru-tickets/tickets.sqlite3
-             (private SQLite DB)
-                  |
-   Optional localhost chain adapter (NOT ENABLED BY DEFAULT)
-                  |
-             TRU Core / Explorer
-```
+## Desktop Toolbox integration
 
-**Separation of concerns:** The public site is static; the admission server manages state and secret-backed authorization; Core remains separate. The current ticket redemption authority is the admission database, **not** the TRU blockchain.
+**Yes—TRU TICKETS is an option in the TRU Desktop Toolbox source.** Patch `TRU_TICKETS_093_01` added:
 
-### Key files
+- A **TRU TICKETS** tab in the desktop Qt panel.
+- A **TRU TICKETS** entry in the Toolbox's application list/navigation.
+- `src/tru_tickets_panel.h`, providing a **Launch TRU TICKETS** button that opens `https://tokenizedrealutility.com/tickets/` in the system browser.
 
-```text
-TRU_TICKETS_093_FINAL_03/
-├── install.py                        # compatibility, apply, backup, rollback
-├── README.md                         # patch-specific instructions
-├── backend/
-│   ├── app.py                        # FastAPI admission and payment-order logic
-│   └── requirements.txt
-├── deploy/
-│   ├── tru-tickets.env.example       # secret names (not real credentials)
-│   ├── tru-tickets.service.example   # systemd unit template
-│   ├── apache-proxy.conf.example     # Apache HTTPS proxy snippet
-│   └── nginx-proxy.conf.example      # alternate Nginx snippet
-├── site/
-│   ├── index.html
-│   ├── style.css
-│   ├── app.js
-│   ├── pwa.js
-│   ├── sw.js
-│   ├── manifest.webmanifest
-│   ├── og-image.png
-│   └── icons/
-└── tests/
-    ├── test_final.py
-    ├── test_install.py              # repaired by TEST FIX 04
-    ├── requirements-test.txt        # provided by TEST FIX 04
-    └── fixtures/site/               # provided by TEST FIX 04
-```
+The button is a **web launcher**; there is no second embedded copy of the event database or private-key handling inside the Toolbox. The source patch was reported installed into both `~/NEW_TRU` and `~/TRU-Core`.
 
-The separate `TRU_TICKETS_093_01` package contains the earlier Desktop Toolbox launcher source integration. `STYLE_SEO_02` manages Tickets-specific CSS/SEO and domain-level discovery metadata; `FINAL_03` upgrades website assets and backend logic without re-patching Core.
+**Build note:** `Built target tru_advanced` and `Built target tru-cli` confirm those CLI targets compiled; they do **not** prove that the graphical Qt Toolbox executable was rebuilt. Build and launch the actual desktop GUI target to confirm the tab is visible. The original panel's help text predates the optional operator-only mint command; its note about not minting should be read as **the Toolbox panel itself does not mint tokens**.
 
-## 4. Install the website files (gw878)
+## Mobile PWA
 
-**Prerequisite:** Tickets 093_01 and STYLE_SEO_02 have already been installed.
+TRU TICKETS includes a dedicated installable Progressive Web App with branded icons, a manifest, service worker and responsive ticket UI.
 
-```bash
-cd ~
-unzip TRU_TICKETS_093_FINAL_03_PATCH.zip
-PATCH="$HOME/TRU_TICKETS_093_FINAL_03"
+- **iPhone / iPad:** Safari → Share → **Add to Home Screen**.
+- **Android:** Chrome → menu → **Install app** / **Add to Home screen**.
+- **Desktop browser:** Use **Install app** where available.
 
-python3 "$PATCH/install.py" check --site /var/www/tokenizedrealutility.com
-sudo python3 "$PATCH/install.py" apply --site /var/www/tokenizedrealutility.com
+The interface may load from cache. Event creation, real-time ticket validity, payment status, mint status and gate redemption all require a live backend/network connection. Blockchain RPC responses and private authorization material should not be stored by the service worker.
 
-node --check /var/www/tokenizedrealutility.com/tickets/app.js
-node --check /var/www/tokenizedrealutility.com/tickets/sw.js
-curl -I https://tokenizedrealutility.com/tickets/
-```
-
-The `check` mode does not change files. The installer reports a `BACKUP_MANIFEST` for rollback; preserve that exact path. Reapplication of identical content should be idempotent.
-
-**Already confirmed on gw878:** `TRU_TICKETS_093_FINAL_03_APPLY=PASS`, with website backup manifest:
+## System architecture
 
 ```text
-/var/backups/tru-tickets-final/20261116T041158386703Z/manifest.json
+  Organizer / Guest / Gate phone
+             |
+   HTTPS tokenizedrealutility.com/tickets/
+             |
+       Cloudflare HTTPS
+             |
+     Apache HTTPS vhost (:443)
+       |                  |
+       | static /tickets/ | /tickets/api/*
+       v                  v
+    PWA files     127.0.0.1:8795
+                  Admission FastAPI
+                  SQLite: tickets.sqlite3
+                            |
+                       payment check
+                            v
+                    127.0.0.1:8796
+                 read-only chain adapter
+                            |
+                       authenticated RPC
+                            v
+                  TRU Core :21832/rpc
+
+  Separate operator-only mint_ticket.py -> TRU Core issuetoken RPC
+  Desktop Toolbox ---------------------> opens /tickets/ in browser
 ```
 
-That confirms file deployment only, not backend activation.
+The **admission API never needs the Core RPC Bearer token**. The isolated adapter keeps that credential in `/etc/tru-tickets-rpc.env`. Read-only describes its *operations*, not necessarily the authority of the underlying Core RPC credential: protect it as a privileged secret.
 
-## 5. Install and activate the admission backend
+## Deployment on gw878
 
-> **This is the remaining production deployment step.** In the latest shared logs, `systemctl` reports `Unit tru-tickets.service could not be found`. The public API health request returned the main site's `text/html` homepage, not a Tickets API JSON response.
+### Prerequisites
 
-The following is an **initial installation procedure**, not a blind replacement procedure for an existing service. First inspect any previous `/opt/tru-tickets`, `/var/lib/tru-tickets`, and `/etc/tru-tickets.env` installations. Preserve all existing admission records and secrets.
+Ubuntu with Apache, systemd, Python virtual environments, live TRU Core v0.09.3-compatible RPC, and the already installed TRU TICKETS website. The released patch series was:
 
-### 5.1 Stage backend code
+| Patch | Purpose |
+| --- | --- |
+| `TRU_TICKETS_093_01` | Website/PWA, admission starter and Toolbox launcher |
+| `TRU_TICKETS_093_STYLE_SEO_02` | Site styling, icon assets, SEO metadata |
+| `TRU_TICKETS_093_FINAL_03` | Enhanced gold UI, backend/payment-order features |
+| `TRU_TICKETS_093_TEST_FIX_04` | Portable test fixtures and isolated test requirements |
+| `TRU_TICKETS_093_LIVE_05` | Admission service activation, loopback adapter, mint CLI and Apache helper |
+
+### Services and private files
+
+| Path / unit | Purpose |
+| --- | --- |
+| `tru-tickets.service` | Admission API on `127.0.0.1:8795` |
+| `tru-tickets-adapter.service` | Chain adapter on `127.0.0.1:8796` |
+| `/opt/tru-tickets/` | Deployed backend, adapter and minting code |
+| `/var/lib/tru-tickets/tickets.sqlite3` | Private admission/event/order database |
+| `/etc/tru-tickets.env` | Private admission service configuration |
+| `/etc/tru-tickets-rpc.env` | Private adapter/Core RPC credentials |
+| `/etc/apache2/sites-enabled/tokenizedrealutility.com-ssl.conf` | Active HTTPS vhost used in the confirmed deployment |
+| `/var/www/tokenizedrealutility.com/tickets/` | Website and PWA assets |
+
+Secrets and SQLite database backups must **never** be published in the website's document root or Git repository.
+
+### Check the running installation
 
 ```bash
-PATCH="$HOME/TRU_TICKETS_093_FINAL_03"
-python3 "$PATCH/install.py" check --backend-dir /opt/tru-tickets
-# Review proposed paths and existing database/service backups first.
-sudo python3 "$PATCH/install.py" apply --backend-dir /opt/tru-tickets
+sudo systemctl is-active tru-tickets.service
+sudo systemctl is-active tru-tickets-adapter.service
+
+curl -fsS http://127.0.0.1:8795/health | python3 -m json.tool
+curl -fsS http://127.0.0.1:8796/health | python3 -m json.tool
+
+# Through public Cloudflare/Apache routing:
+curl -fsS https://tokenizedrealutility.com/tickets/api/health \
+  | python3 -m json.tool
+curl -fsS https://tokenizedrealutility.com/tickets/api/status/features \
+  | python3 -m json.tool
+
+sudo apachectl -t
 ```
 
-This stages backend code; it does **not** automatically create or start systemd, configure Apache, or replace the database.
-
-### 5.2 Create service user and private storage (first installation only)
-
-```bash
-sudo useradd --system --home /var/lib/tru-tickets --shell /usr/sbin/nologin tru-tickets 2>/dev/null || true
-sudo install -d -o tru-tickets -g tru-tickets -m 0700 /var/lib/tru-tickets
-sudo install -d -o root -g root -m 0755 /opt/tru-tickets
-sudo python3 -m venv /opt/tru-tickets/.venv
-sudo /opt/tru-tickets/.venv/bin/pip install -r /opt/tru-tickets/requirements.txt
-```
-
-If `venv` is unavailable, install the distribution's `python3-venv` package. Avoid global pip installs for production services.
-
-### 5.3 Configure secrets
-
-Create `/etc/tru-tickets.env` using `deploy/tru-tickets.env.example` as a reference. Supply **three different strong randomly generated secrets**:
-
-```ini
-TRU_TICKETS_ADMIN_KEY=<unique-organizer-secret>
-TRU_TICKETS_GATE_KEY=<different-gate-secret>
-TRU_TICKETS_SIGNING_KEY=<third-unique-signing-secret>
-TRU_TICKETS_DB=/var/lib/tru-tickets/tickets.sqlite3
-# Leave TRU_TICKETS_TX_LOOKUP_URL UNSET until adapter verification is complete.
-```
-
-Generate each secret separately with `python3 -c 'import secrets; print(secrets.token_urlsafe(48))'`. Store them using your normal secrets-handling process; don't paste them into Git, screenshots, or public support logs. Set the environment file ownership to `root:tru-tickets` and permissions to `0640`.
-
-**Signing-key warning:** Changing `TRU_TICKETS_SIGNING_KEY` invalidates existing signed bearer tickets. Retain it securely through backups and migrations. Protect organizer and gate keys and rotate compromised credentials with an incident procedure.
-
-### 5.4 Install the service
-
-Review `deploy/tru-tickets.service.example` and your host's existing units before installation. For a first deployment:
-
-```bash
-sudo cp "$PATCH/deploy/tru-tickets.service.example" /etc/systemd/system/tru-tickets.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now tru-tickets.service
-sudo systemctl status tru-tickets.service --no-pager
-curl -fsS http://127.0.0.1:8795/health
-curl -fsS http://127.0.0.1:8795/status/features
-```
-
-The service binds to **127.0.0.1:8795**, runs with one worker, and persists SQLite state outside the website. Verify environment permissions and service security settings before activating it.
-
-### 5.5 Connect the public API through Apache
-
-In the **existing HTTPS VirtualHost** for `tokenizedrealutility.com`, preserve other site/proxy rules and add the paths from `deploy/apache-proxy.conf.example`:
-
-```apache
-ProxyPass "/tickets/api/" "http://127.0.0.1:8795/" connectiontimeout=3 timeout=15
-ProxyPassReverse "/tickets/api/" "http://127.0.0.1:8795/"
-```
-
-Enable Apache proxy modules if not already enabled; do not duplicate conflicting proxy directives. Validate config **before** reloading:
-
-```bash
-sudo apachectl configtest
-sudo systemctl reload apache2
-curl -i https://tokenizedrealutility.com/tickets/api/health
-curl -i https://tokenizedrealutility.com/tickets/api/status/features
-```
-
-**Healthy behavior:** `Content-Type: application/json` and a body similar to:
+**Verified expected admission health:**
 
 ```json
 {"status":"ok","system":"TRU TICKETS","mode":"offchain-admission"}
 ```
 
-If you receive the TRU homepage HTML, a 404, or a Cloudflare page, the backend/proxy is not correctly routed. **Do not start event admission.**
+**Latest public feature status from the operator's confirmed output:**
 
-## 6. Run tests (TEST FIX 04)
-
-The original `FINAL_03` test package contained two portability problems: missing Python dependencies and a hard-coded `/mnt/data/...` development path. `TRU_TICKETS_093_TEST_FIX_04` repairs those tests without changing deployed website, Core, or backend behavior.
-
-```bash
-cd ~
-unzip TRU_TICKETS_093_TEST_FIX_04_PATCH.zip
-FIX="$HOME/TRU_TICKETS_093_TEST_FIX_04"
-PATCH="$HOME/TRU_TICKETS_093_FINAL_03"
-
-python3 "$FIX/install.py" check --patch-dir "$PATCH"
-python3 "$FIX/install.py" apply --patch-dir "$PATCH"
-
-python3 -m venv "$HOME/.venvs/tru-tickets-tests"
-"$HOME/.venvs/tru-tickets-tests/bin/python" -m pip install \
-  -r "$PATCH/tests/requirements-test.txt"
-
-PYTHON="$HOME/.venvs/tru-tickets-tests/bin/python"
-"$PYTHON" "$PATCH/tests/test_final.py"
-"$PYTHON" "$PATCH/tests/test_install.py"
-node --check "$PATCH/site/app.js"
-node --check "$PATCH/site/sw.js"
+```json
+{
+  "admission": "database-atomic",
+  "payments": "opt-in-verified-reconciliation",
+  "payment_adapter_configured": true,
+  "minting": "operator-approved-cli-only; chain-proof-required",
+  "onchain_redemption": false
+}
 ```
 
-**Verified by the operator on gw878:**
+**Interpretation:** Active services and `payment_adapter_configured: true` confirm connectivity/configuration, **not** a confirmed real payment or completed mint.
+
+### Apache routing
+
+The production HTTPS vhost uses a fallback to the homepage. Without an explicit Tickets proxy, requests to `/tickets/api/health` can return **HTTP 200 HTML** from the homepage and appear superficially healthy.
+
+The correct targeted vhost rule is:
+
+```apache
+ProxyPass        "/tickets/api/" "http://127.0.0.1:8795/" retry=0
+ProxyPassReverse "/tickets/api/" "http://127.0.0.1:8795/"
+```
+
+On the verified `gw878` deployment, the vhost is `tokenizedrealutility.com-ssl.conf` on port 443. Insert the rule **once** and before conflicting general rewrite/fallback behavior. Your operator has already applied it; **do not re-add duplicates**. The unrelated phpMyAdmin overlapping-Alias warning does not prevent Apache `Syntax OK`.
+
+For an origin-only test (bypassing Cloudflare while using HTTPS):
+
+```bash
+curl -skS --resolve tokenizedrealutility.com:443:127.0.0.1 \
+  https://tokenizedrealutility.com/tickets/api/health \
+  | python3 -m json.tool
+```
+
+Public and origin tests have both returned valid JSON in the latest operator logs. Ensure `/tickets/api/*` is not cached by Cloudflare and that auth-bearing requests are never shared through caches.
+
+## Verification and acceptance testing
+
+### Admission smoke test — completed locally
+
+```bash
+PATCH="$HOME/TRU_TICKETS_093_LIVE_05"
+sudo python3 "$PATCH/tests/smoke_admission.py" \
+  --base http://127.0.0.1:8795
+```
+
+The operator reported:
+
+```text
+TRU_TICKETS_LIVE_ADMISSION_SMOKE_TEST=PASS
+TEST_REDEEM_FIRST=200 SECOND=409; CUSTOMER_TOKEN_NOT_PRINTED
+```
+
+This test **creates a real test event and consumes a test credential in the production admission database**. Do not run repeatedly on an event you intend to use for customers. The smoke script refused the public URL with a target-allowlist message; that was **not** a successful public redemption test. A separate two-phone gate test is still recommended.
+
+### Real TRU payment verification — pending acceptance
+
+Use a **known confirmed, ordinary TRU payment**, not a token transaction. The local adapter accepts a 64-hex-character txid:
+
+```bash
+read -rp "Confirmed TRU transaction ID: " TXID
+if [[ "$TXID" =~ ^[0-9a-fA-F]{64}$ ]]; then
+  curl -fsS "http://127.0.0.1:8796/tx/$TXID" \
+    | python3 -m json.tool
+else
+  echo 'Invalid transaction ID'
+fi
+```
+
+Check actual address, exact **integer atom** value, active-chain block hash/height and at least two confirmations against independently obtained Core/Explorer evidence. Follow with a **deliberately small test order** and verify one-time reconciliation, fulfillment, mismatching address/amount, pending confirmations, reused txid, and adapter failure responses.
+
+An adapter reply of `{"error":"Unverified or unavailable"}` is **not a PASS**. Do not manually force fulfillment to bypass a rejected chain response.
+
+### NFT/SFT minting — pending mainnet verification
+
+The operator-only procedure is documented in `TRU_TICKETS_093_LIVE_05/README.md`. With an administrator-approved existing ticket, first perform read-only `prepare`, separately approve the mint, then use `verify` after chain confirmations. This may spend TRU, modify Core wallet state and broadcast an irreversible transaction; do **not** execute it casually or from a public process.
+
+A confirmed mint proves token issuance, **not** delivery to the attendee or admission eligibility. No token-ownership validation occurs at the gate.
+
+### Automated test suite
+
+```bash
+PATCH="$HOME/TRU_TICKETS_093_LIVE_05"
+PYTHON="$HOME/.venvs/tru-tickets-tests/bin/python"
+
+"$PYTHON" "$PATCH/tests/test_live.py"
+"$PYTHON" "$PATCH/tests/test_mint.py"
+
+sudo journalctl -u tru-tickets.service -n 40 --no-pager
+sudo journalctl -u tru-tickets-adapter.service -n 40 --no-pager
+```
+
+Earlier patch's corrected test suite passed after Test Fix 04, including:
 
 ```text
 TRU_TICKETS_FINAL_BACKEND_TEST=PASS
 TRU_TICKETS_FINAL_INSTALL_TEST=PASS
 ```
 
-A `StarletteDeprecationWarning` appeared during testing but did not fail either suite. These are **local automated tests**, including simulated payment adapter behavior; they do not certify the live API, real-chain transactions, NFT issuance, real users, or multiple venue devices.
+Passing local fixtures is not equivalent to successful live Core RPC integration.
 
-### Required live acceptance test before admitting guests
+## Security and operational boundaries
 
-1. Verify systemd unit is active and public `/tickets/api/health` returns JSON.
-2. Create an event using the organizer key and a small capacity.
-3. Issue one **test** ticket and open its link on a different device.
-4. Have gate staff redeem the ticket with the separate gate key.
-5. Attempt redemption again on the same or a different device; it must fail as **already redeemed**.
-6. Confirm the event summary shows the correct issued/redeemed totals.
-7. Test invalid signatures, nonexistent tickets, capacity limits, unauthorized organizer/gate requests, loss of network connectivity, and service restart persistence.
-8. Back up and restore a **test database copy** to confirm the recovery procedure before using real admission data.
+- **Noncustodial payments:** venue receives TRU directly; server does not store customer wallet private keys.
+- **Admin/gate separation:** organizer and gate have distinct long random secrets; the backend also has an independent signing secret.
+- **Privileged Core RPC:** protect `/etc/tru-tickets-rpc.env` using restricted file permissions and dedicated service user; never print it in support logs or shell history.
+- **Local ports:** keep 8795/8796 bound to loopback; expose only controlled HTTPS proxy routes. Do **not** expose the chain adapter publicly.
+- **Single-use admission:** atomic SQLite updates prevent double check-in under concurrency. Back up the database consistently (SQLite WAL-aware) and protect against storage loss.
+- **No unverified settlement:** check matching output, active chain, confirmations and one-time txid assignment; do not equate a link/txid with payment.
+- **No ownership claim:** mint records, bearer tickets and admission records do not themselves prove that a guest owns a native token.
+- **PWA limitations:** a cached ticket screen cannot authorize offline admission.
+- **Public API hardening:** operate behind HTTPS, review key handling, request throttling, logging, cache-control, credential leakage, and authorized-access recovery before broad public sales.
+- **Backups and rollback:** the LIVE 05 installer produces a backup under `/var/backups/tru-tickets-live/`; Apache changes have their own backup. Never blindly roll back a database containing newer paid orders or redeemed tickets.
 
-Do not conduct a paid event until venue operations, credential management, liability terms, and outage contingencies are reviewed.
+## Troubleshooting
 
-## 7. Paid TRU ticket orders (staged, not live settlement)
-
-The backend supports recording a ticket order with an event ID, TRU destination address, and exact amount in **atoms** (`100,000,000 atoms = 1 TRU`). The intended sequence is:
-
-1. An authorized organizer creates an order.
-2. The customer transfers TRU using their own self-custodial Toolbox.
-3. The organizer submits the transaction ID for reconciliation.
-4. The service queries a **trusted local transaction adapter** and checks exact destination/output amount, block hash and height, and at least **two confirmations**.
-5. A transaction ID can settle at most one order in the database; duplicate settlement is rejected.
-6. Once the order is paid, the organizer may **fulfill** it to issue one signed ticket (subject to capacity), then deliver the credential privately.
-
-**Crucial:** `TRU_TICKETS_TX_LOOKUP_URL` is intentionally unset. No verified transaction adapter executable is included. As a result, automatic reconciliation returns an unavailable error and **must not be described as operational**. Neither a screenshot of a transaction nor a customer-supplied status JSON is acceptable proof of payment.
-
-The future adapter must be locally hosted and validated against **actual TRU Core v0.09.3 RPC responses**—including output units, token outputs, coinbase handling, confirmation semantics, reorg behavior, and malicious/malformed responses. Avoid accepting payment based only on cached frontend status.
-
-### NFT/SFT evidence vs. issuance
-
-An organizer can record a ticket's purported native asset type, token ID and issuance transaction ID in the **unverified evidence registry**. This is **not** minting. It does not verify token existence, token ownership, transfer, redemption rights or asset state. Native NFT/SFT issuance requires a separately implemented and tested on-chain workflow.
-
-## 8. API reference
-
-Backend routes below are exposed publicly under `/tickets/api/` **only after** Apache proxy activation. Privileged routes require `X-Admin-Key` or `X-Gate-Key` as indicated.
-
-| Method | API route | Access | Function |
-| --- | --- | --- | --- |
-| GET | `/health` | Public | Service health JSON |
-| GET | `/status/features` | Public | Current feature flags |
-| POST | `/events` | Admin | Create an event |
-| GET | `/events` | Admin | List events |
-| POST | `/events/{id}/tickets` | Admin | Issue 1–25 unique ticket credentials |
-| GET | `/events/{id}/summary` | Admin | Capacity and redeemed totals |
-| POST | `/verify` | Public | Validate signed ticket and current database state |
-| POST | `/redeem` | Gate | Atomically redeem a ticket once |
-| POST | `/orders` | Admin | Create a pending TRU payment order |
-| GET | `/orders/{id}` | Public | Order status without the private ticket credential |
-| POST | `/orders/{id}/reconcile` | Admin + adapter | Verify payment evidence; unavailable until adapter configured |
-| POST | `/orders/{id}/fulfill` | Admin | Issue ticket after an order is paid |
-| POST | `/token-evidence` | Admin | Record *unverified* NFT/SFT references |
-
-API schema documents are intentionally disabled in the production app (`/docs`, `/redoc`, `/openapi.json`). Use the application and backend source to review request/response fields.
-
-## 9. Security and operational requirements
-
-- **No wallet private keys in the website or admission backend.** Customers sign TRU transactions in their own Toolbox.
-- **Protect secrets:** Organizer, gate, signing, and server env credentials must not be committed, printed, or exposed to the browser beyond the authorized operator session.
-- **Protect bearer credentials:** Ticket URLs confer admission rights to whoever possesses them; use private delivery and prevent unintended disclosure through logging, analytics or referrers.
-- **Maintain a private database:** Store `/var/lib/tru-tickets/tickets.sqlite3` outside Apache's document root with restricted ownership. Use consistent SQLite backups (including WAL state as appropriate) and test restoration.
-- **Do not blindly rotate the signing secret** while valid tickets exist. Plan invalidation and reissuance.
-- **Restrict access and abuse:** Add web-server request-size limits, rate limiting, monitoring, and review of admin/gate authorization before large events.
-- **No offline green light:** The service worker caches assets, not authoritative payment or redemption decisions.
-- **Monitor the public API:** Check application health and service logs and distinguish a real API JSON response from a `200` homepage fallback.
-- **Handle concurrency and outages:** The gate database enforces single use while connected. Venue operators need a safe contingency for connectivity loss.
-- **Not trustless:** Organizer-issued credentials and database state are authoritative for this release; do not imply chain-enforced admission.
-
-## 10. Troubleshooting
-
-| Symptom | Likely explanation / action |
+| Symptom | What to check |
 | --- | --- |
-| `Unit tru-tickets.service could not be found` | Backend source may exist but systemd unit has not been installed; follow section 5 |
-| Public `/tickets/api/health` returns homepage HTML | Apache proxy missing, misplaced, or rewritten; inspect VirtualHost and proxy rules |
-| `ModuleNotFoundError: fastapi` in tests | Activate the isolated test venv and install `tests/requirements-test.txt` |
-| Test references `/mnt/data/TRU_TICKETS_093_01/site` | Apply `TRU_TICKETS_093_TEST_FIX_04` to the FINAL_03 patch directory |
-| `StarletteDeprecationWarning` | A dependency deprecation notice; verify tests actually print PASS |
-| Mobile camera scanner unavailable | Browser lacks `BarcodeDetector`, camera permission denied, or not on HTTPS; paste the token manually |
-| `401 Authorization required` | Missing/wrong organizer or gate secret |
-| `409 Already redeemed` | Ticket was previously redeemed; deny duplicate entry |
-| `409 Ticket capacity exceeded` | Event has no remaining issuance capacity |
-| Payment reconciliation returns `503` | Trusted chain adapter is not configured or not reachable; do not fulfill as paid |
-| NFT evidence says `unverified` | Expected: registry is not token minting/ownership validation |
-| Old mobile icon or CSS persists | Reload page; installed PWAs may retain cached icons until refreshed or re-added |
+| Public `/tickets/api/health` returns homepage HTML | Wrong/missing `ProxyPass` in HTTPS vhost or a general `FallbackResource`; test origin with `--resolve` |
+| Admission service inactive | `sudo systemctl status tru-tickets.service` and its journal; check env and Python venv |
+| Chain adapter returns unavailable | Verify txid is 64 hex; check adapter journal, actual local Core RPC connectivity, active-chain confirmations, correct RPC credential, and transaction type |
+| QR appears valid but already redeemed | Expected when first redemption succeeded; do not override without an established operator procedure |
+| Phone opens Tickets but cannot redeem | PWA cache can load while online API is unavailable; verify HTTPS endpoint and camera/browser support |
+| TRU TICKETS missing in Desktop Toolbox | Confirm `src/tru_tickets_panel.h` and Toolbox tab registration, then **build/run the graphical Qt target**, not merely CLI targets |
+| NFT minted but ticket still off-chain | By design: issuance and admission are separate; owner verification and on-chain redemption not supported |
+| `apachectl -t` warns about phpMyAdmin Alias | Nonfatal unrelated warning if Apache reports `Syntax OK`; fix separately |
 
-## 11. Backups, rollback and upgrades
+## Remaining production acceptance criteria
 
-Every successful site/backend apply reports a **specific backup manifest**. Keep each manifest, and use the exact path it printed rather than guessing a timestamp.
+Before describing TRU TICKETS as a fully blockchain-integrated merchant ticketing product:
 
-```bash
-PATCH="$HOME/TRU_TICKETS_093_FINAL_03"
-sudo python3 "$PATCH/install.py" rollback \
-  --manifest /var/backups/tru-tickets-final/EXACT-STAMP/manifest.json
-```
+1. Confirm two **physical devices** redeem the same ticket sequentially and the second is rejected.
+2. Verify one real confirmed TRU transaction through the adapter against independent chain evidence.
+3. Verify one complete test paid-order flow through reconciliation and ticket fulfillment, including negative/replay cases.
+4. Explicitly approve and verify a sample NFT/SFT issuance with installed TRU Core v0.09.3, checking resulting token metadata.
+5. Review backup recovery, refund policy, reorganization handling, payment reconciliation, operational security and venue-specific requirements.
 
-Website and backend installs may have **different manifests**. The installer refuses to overwrite files modified since installation. Rollback restores patched files, **not** the SQLite database migrations or previously issued/redeemed tickets. Back up the DB before any backend upgrade, stop admission for a consistent migration window, and validate recovery before resuming.
-
-Avoid committing local database files, backup manifests containing secrets, environment files, `.venv/`, ticket exports, or build-generated artifacts to GitHub.
-
-## 12. Release readiness
-
-| Milestone | Latest evidence |
-| --- | --- |
-| Website/PWA patch | Installed successfully on gw878 |
-| Enhanced visual assets | Included in FINAL_03 website patch |
-| Local backend test | **PASS** after TEST FIX 04 |
-| Local installation test | **PASS** after TEST FIX 04 |
-| Live `tru-tickets.service` | **Not installed** in latest operator log |
-| Public API reverse proxy | **Not functional** in latest operator log (returned homepage HTML) |
-| Live two-device QR redemption | **Not yet verified** |
-| Verified real-chain TRU payment adapter | **Not implemented / not configured** |
-| Native NFT/SFT minting and ownership checking | **Not implemented** |
-
-**Release description to use publicly:** “TRU TICKETS v0.09.3 — issuer-managed digital event tickets, QR credentials, and single-use admission, with a mobile-ready PWA. Production admission activation is in progress. Blockchain-native ticket issuance and automatic TRU payment reconciliation are planned integrations.”
+**Current claim supported by the operator logs:** TRU TICKETS has a publicly reachable admission API, working local single-use ticket redemption, and a running configured chain adapter. **Full real-payment and native-mint validation is still outstanding.**
 
 ---
 
-**TRU TICKETS** · Part of [Tokenized Real Utility](https://tokenizedrealutility.com/)  
-*Create tickets. Verify admission. Prevent duplicate entry.*
+**TRU TICKETS** · Built for the Tokenized Real Utility ecosystem.  
+Digital admission first. Verifiable blockchain integrations only when proven on the live chain.
