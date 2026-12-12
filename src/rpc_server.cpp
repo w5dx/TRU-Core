@@ -4989,6 +4989,46 @@ static json handleGetBlockByHeight(Blockchain &chain, const json &p, int id) {
 }
 
 //========================
+// Get serialized block by height
+//========================
+static json handleGetSerializedBlock(Blockchain &chain, const json &p, int id) {
+    if (!p.contains("height") || !p["height"].is_number_integer()) {
+        return makeError(-32602, "Missing or invalid 'height'");
+    }
+
+    const int h = p["height"].get<int>();
+    if (h < 1) {
+        return makeError(-32602, "Invalid block height");
+    }
+
+    try {
+        auto optionalB = chain.getBlockByHeight(h);
+        if (!optionalB.has_value()) {
+            return makeError(-32000, "Block not found");
+        }
+
+        // Work on a local copy, just like the existing block handler.
+        Block b = optionalB.value();
+        const std::string serialized = b.serialize();
+
+        if (serialized.empty()) {
+            return makeError(-32000, "Serialized block is empty");
+        }
+
+        return makeResult(id, json{
+            {"height", b.height},
+            {"hash", b.blockHash},
+            {"prevhash", b.header.prevHash},
+            {"tx_count", b.transactions.size()},
+            {"serialized_size", serialized.size()},
+            {"serialized", serialized}
+        });
+    } catch (const std::exception &e) {
+        return makeError(-32000, e.what());
+    }
+}
+
+//========================
 // Get block by hash
 //========================
 static json handleGetBlock(Blockchain &chain, const json &p, int id) {
@@ -10180,6 +10220,7 @@ void startRPCServer(Blockchain &chain, Wallet &wallet, P2PNode &node, int port,
         }
         else if (m=="submitblock")         response=handleSubmitBlockOptimized(chain,node,params,id);
         else if (m=="getblockbyheight")    response=handleGetBlockByHeight(chain,params,id);
+        else if (m=="getserializedblock") response=handleGetSerializedBlock(chain,params,id);
         else if (m=="getblock")            response=handleGetBlock(chain,params,id);
         else if (m=="getchaininfo")        response=handleGetChainInfo(chain,id);
         else if (m=="auditchain")          response=handleAuditChainPerf05(chain,id);
