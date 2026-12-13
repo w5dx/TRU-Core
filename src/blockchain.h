@@ -147,6 +147,11 @@ public:
     int getBestTipHeight() const;
     std::string getBestTipHash() const;
     void getBestTipSnapshot(std::string& hashOut, int& heightOut) const;
+    bool exportElectrumSnapshot(
+        const std::string& destination,
+        std::string& tipHashOut,
+        int& tipHeightOut,
+        std::string& errorOut);
     uint32_t getDifficulty() const;
     // TRU-DATA-PROVIDER-01: read-only listing metadata and accounting.
     nlohmann::json getDataProviderChainV1() const;

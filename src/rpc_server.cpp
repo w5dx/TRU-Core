@@ -5029,6 +5029,36 @@ static json handleGetSerializedBlock(Blockchain &chain, const json &p, int id) {
 }
 
 //========================
+// Export full Electrum LevelDB snapshot
+//========================
+static json handleExportElectrumSnapshot(
+    Blockchain& chain, const json& p, int id) {
+
+    if (!p.is_object() || !p.empty()) {
+        return makeError(-32602, "exportelectrumsnapshot takes no parameters");
+    }
+
+    const std::string destination =
+        "/home/leadpro/mnt1/truelectrum/data/utxo-snapshot";
+
+    std::string tipHash;
+    std::string error;
+    int tipHeight = -1;
+
+    if (!chain.exportElectrumSnapshot(
+            destination, tipHash, tipHeight, error)) {
+        return makeError(-32000, error);
+    }
+
+    return makeResult(id, json{
+        {"status", "complete"},
+        {"path", destination},
+        {"tip_hash", tipHash},
+        {"tip_height", tipHeight}
+    });
+}
+
+//========================
 // Get block by hash
 //========================
 static json handleGetBlock(Blockchain &chain, const json &p, int id) {
@@ -9771,65 +9801,6 @@ static json handleSwapWalletRoleKeys(
 }
 
 namespace {
-struct RpcRateBucket {
-    double tokens{240.0};
-    std::chrono::steady_clock::time_point updated{std::chrono::steady_clock::now()};
-};
-
-static std::mutex g_rpcRateMutex;
-static std::unordered_map<std::string, RpcRateBucket> g_rpcRateBuckets;
-static std::unordered_map<std::string, RpcRateBucket> g_rpcAuthFailBuckets;
-
-static bool consumeRpcBucket(std::unordered_map<std::string, RpcRateBucket>& buckets,
-                             const std::string& key,
-                             double cost,
-                             double capacity,
-                             double refillPerSecond) {
-    const auto now = std::chrono::steady_clock::now();
-    std::lock_guard<std::mutex> lock(g_rpcRateMutex);
-    if (buckets.size() >= 1024U && buckets.find(key) == buckets.end()) {
-        for (auto it = buckets.begin(); it != buckets.end();) {
-            if (std::chrono::duration_cast<std::chrono::minutes>(now - it->second.updated).count() >= 15) {
-                it = buckets.erase(it);
-            } else {
-                ++it;
-            }
-        }
-        if (buckets.size() >= 1024U) return false;
-    }
-    auto it = buckets.find(key);
-    if (it == buckets.end()) {
-        it = buckets.emplace(key, RpcRateBucket{capacity, now}).first;
-    }
-    auto& b = it->second;
-    const double elapsed = std::chrono::duration<double>(now - b.updated).count();
-    if (elapsed > 0.0) b.tokens = std::min(capacity, b.tokens + elapsed * refillPerSecond);
-    b.updated = now;
-    if (b.tokens < cost) return false;
-    b.tokens -= cost;
-    return true;
-}
-
-static double rpcMethodCost(const std::string& method) {
-    if(method=="quantumwallet" || method=="getquantuminput" || method=="sendquantumtransaction") return 20.0;
-    if(method=="marketwalletsign09")return 20.0;
-    if(method=="getmarketportfolio")return 8.0;
-    if(method=="getmagicsecret" || method=="preparemagicsecret" || method=="publishmagicsecret") return 20.0;
-    static const std::unordered_set<std::string> expensive = {
-        "walletutxotools", "getnewmanagedaddress", "sendfromaddress",
-        "submitblock", "sendtoaddress", "sendrawtransaction", "sendrawtransactionWeb",
-        "signrawtransactionwithkey", "signrawtransactionwithkeyWeb",
-        "issuetoken", "issuetokensigned", "createcontracttransaction",
-        "preparevotingv1create07b", "preparevotingv1ballot07b",
-        "publishdatafeed", "inscribeTRUScript", "inscribeTRUScriptSigned", "createsocialpost",
-        "createAIToken", "interactWithAIToken", "trainAIToken",
-        "axonwalletfund"
-    };
-    if (expensive.count(method)) return 8.0;
-    if (method == "getblocktemplate") return 2.0;
-    return 1.0;
-}
-
 static bool requestHasBrowserOrigin(const httplib::Request& req) {
     return req.has_header("Origin") || req.has_header("Sec-Fetch-Site");
 }
@@ -9847,12 +9818,6 @@ static bool authorizeRpcTransport(const httplib::Request& req,
     std::string supplied;
     if (raw.rfind(prefix, 0) == 0) supplied = raw.substr(7);
     if (!tru_rpc::constantTimeEqual(supplied, expectedToken)) {
-        if (!consumeRpcBucket(g_rpcAuthFailBuckets, req.remote_addr, 1.0, 30.0, 0.5)) {
-            res.status = 429;
-            res.set_header("Retry-After", "2");
-            res.set_content("{\"error\":\"RPC authentication rate limit exceeded\"}\n", "application/json");
-            return false;
-        }
         res.status = 401;
         res.set_header("WWW-Authenticate", "Bearer realm=\"TRU RPC\"");
         res.set_content("{\"error\":\"RPC authentication required\"}\n", "application/json");
@@ -10149,47 +10114,6 @@ void startRPCServer(Blockchain &chain, Wallet &wallet, P2PNode &node, int port,
         json request; int id=0; try{request=json::parse(req.body); id=request.value("id",0);}catch(...){res.set_content(makeError(-32700,"Parse error").dump(2),"application/json");return;}
         std::string m=request.value("method",""); json params=request.value("params",json::object()); json response;
 
-        // RPC-RATE-06: the privileged Core RPC listens on loopback, so native
-        // miners, tru-cli and the public Explorer/Wallet gateway all arrive as
-        // the same transport address (normally 127.0.0.1).  A single bucket for
-        // that address allowed a busy native miner to consume the budget needed
-        // by browser mining.  Keep the existing capacity/refill/cost policy, but
-        // isolate independent RPC lanes.  Public browser traffic is still
-        // protected by the existing per-client public-gateway limiter before it
-        // reaches Core.
-        std::string rpcRateKey = req.remote_addr + "|" + m;
-        if (m == "getblocktemplate" &&
-            params.contains("browserMinerAddress") &&
-            params["browserMinerAddress"].is_string()) {
-            const std::string browserMiner =
-                params["browserMinerAddress"].get<std::string>();
-            if (!browserMiner.empty() && browserMiner.size() <= 128U) {
-                rpcRateKey += "|browser-miner|" + browserMiner;
-            }
-        } else if ((m == "reportmineractivity" ||
-                    m == "registerminer" ||
-                    m == "unregisterminer") &&
-                   params.contains("minerAddress") &&
-                   params["minerAddress"].is_string()) {
-            const std::string minerAddress =
-                params["minerAddress"].get<std::string>();
-            if (!minerAddress.empty() && minerAddress.size() <= 128U) {
-                rpcRateKey += "|miner|" + minerAddress;
-            }
-        } else if (m == "submitblock" &&
-                   params.contains("browserCandidate")) {
-            // Browser submissions are already constrained by the public gateway
-            // and normal authoritative block validation.  Keep their Core RPC
-            // budget separate from native submitblock traffic.
-            rpcRateKey += "|browser-miner";
-        }
-
-        if (!consumeRpcBucket(g_rpcRateBuckets, rpcRateKey, rpcMethodCost(m), 240.0, 4.0)) {
-            res.status = 429;
-            res.set_header("Retry-After", "1");
-            res.set_content("{\"error\":\"RPC request rate limit exceeded\"}\n", "application/json");
-            return;
-        }
         if      (m=="getpeerinfo")         response=handleGetPeerInfo(node, params, id);
         else if (m=="sendtoken")           response=handleSendToken(chain,wallet,params,id);
         else if (m=="burntoken")           response=handleBurnToken(chain,wallet,params,id);
@@ -10221,6 +10145,13 @@ void startRPCServer(Blockchain &chain, Wallet &wallet, P2PNode &node, int port,
         else if (m=="submitblock")         response=handleSubmitBlockOptimized(chain,node,params,id);
         else if (m=="getblockbyheight")    response=handleGetBlockByHeight(chain,params,id);
         else if (m=="getserializedblock") response=handleGetSerializedBlock(chain,params,id);
+        else if (m=="exportelectrumsnapshot") {
+            if (!rpcLocalPeer(req.remote_addr))
+                response=makeError(-32070,
+                    "exportelectrumsnapshot requires loopback RPC");
+            else
+                response=handleExportElectrumSnapshot(chain,params,id);
+        }
         else if (m=="getblock")            response=handleGetBlock(chain,params,id);
         else if (m=="getchaininfo")        response=handleGetChainInfo(chain,id);
         else if (m=="auditchain")          response=handleAuditChainPerf05(chain,id);

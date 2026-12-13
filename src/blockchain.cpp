@@ -4638,6 +4638,104 @@ void Blockchain::getBestTipSnapshot(
     hashOut = bestTipHash;
     heightOut = bestTipHeight.load();
 }
+
+// Export a complete, consistent LevelDB snapshot for the Electrum indexer.
+// The submission lock prevents active-tip changes during the snapshot.
+bool Blockchain::exportElectrumSnapshot(
+    const std::string& destination,
+    std::string& tipHashOut,
+    int& tipHeightOut,
+    std::string& errorOut) {
+
+    tipHashOut.clear();
+    tipHeightOut = -1;
+    errorOut.clear();
+
+    try {
+        const std::filesystem::path destinationPath(destination);
+
+        if (destination.empty() || !destinationPath.is_absolute()) {
+            errorOut = "Snapshot destination must be an absolute path";
+            return false;
+        }
+
+        if (destination == dbStorage.path()) {
+            errorOut = "Snapshot destination cannot be the production database";
+            return false;
+        }
+
+        // Serialize against all active block submissions.
+        std::unique_lock<std::mutex> submissionLock(miningSubmitMutex);
+
+        getBestTipSnapshot(tipHashOut, tipHeightOut);
+
+        if (tipHashOut.empty() || tipHeightOut < 1) {
+            errorOut = "Active chain tip is unavailable";
+            return false;
+        }
+
+        // Exclusive creation: never overwrite an existing snapshot.
+        std::error_code filesystemError;
+        const bool created = std::filesystem::create_directory(
+            destinationPath, filesystemError);
+
+        if (!created) {
+            errorOut = filesystemError
+                ? "Cannot create snapshot directory: " + filesystemError.message()
+                : "Snapshot destination already exists; refusing to overwrite";
+            return false;
+        }
+
+        Logger::log(
+            "[ElectrumSnapshot] Starting full snapshot at height " +
+            std::to_string(tipHeightOut) + " tip=" + tipHashOut);
+
+        // Constructor opens the newly created destination LevelDB.
+        auto snapshotDestination =
+            std::make_unique<LevelDBStorage>(destinationPath.string());
+
+        // false = include block records; nullptr = include all undo records.
+        if (!dbStorage.copyRawSnapshotTo(
+                *snapshotDestination, false, nullptr)) {
+            errorOut = "LevelDB snapshot copy failed; incomplete destination retained";
+            return false;
+        }
+
+        // Verify the copied database's durable active-tip metadata.
+        std::string copiedTipHash;
+        std::string copiedTipHeight;
+
+        if (!snapshotDestination->getWithDataChecksum(
+                "bestTipHash", copiedTipHash) ||
+            !snapshotDestination->getWithDataChecksum(
+                "bestTipHeight", copiedTipHeight) ||
+            copiedTipHash != tipHashOut ||
+            copiedTipHeight != std::to_string(tipHeightOut)) {
+            errorOut = "Snapshot tip metadata verification failed; destination retained";
+            return false;
+        }
+
+        // Close destination LevelDB before reporting completion.
+        snapshotDestination.reset();
+
+        Logger::log(
+            "[ElectrumSnapshot] COMPLETE height=" +
+            std::to_string(tipHeightOut) +
+            " tip=" + tipHashOut +
+            " path=" + destinationPath.string());
+
+        return true;
+
+    } catch (const std::exception& e) {
+        errorOut = e.what();
+        Logger::log("[ElectrumSnapshot] ERROR: " + errorOut);
+        return false;
+    } catch (...) {
+        errorOut = "Unknown snapshot export failure";
+        Logger::log("[ElectrumSnapshot] ERROR: " + errorOut);
+        return false;
+    }
+}
 //================================================================================
 //
 //================================================================================
